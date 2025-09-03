@@ -36,7 +36,7 @@ def move_device_like(src: torch.Tensor, dst: torch.Tensor) -> torch.Tensor:
 def move_to_current_device(x, t):
     if isinstance(x, (list, tuple)):
         return [move_device_like(x_, t) for x_ in x]
-    
+
     return move_device_like(x, t)
 
 def move_input_to_current_device(batched_input: Sensors, t: torch.Tensor):
@@ -50,7 +50,7 @@ def log_instances(instances, prefix, boxes_3d_name="gt_boxes_3d", ids_name="gt_i
     global ID_TO_COLOR
     boxes_3d = instances.get(boxes_3d_name)
 
-    colors = []    
+    colors = []
     if instances.has(ids_name):
         ids = instances.get(ids_name)
         for id_ in ids:
@@ -112,14 +112,14 @@ def load_data_and_visualize(dataset):
         sample_video_id = sample["meta"]["video_id"]
         if (recording is None) or (video_id != sample_video_id):
             new_recording = rerun.new_recording(
-                application_id=str(sample_video_id), recording_id=uuid.uuid4(), make_default=True)            
+                application_id=str(sample_video_id), recording_id=uuid.uuid4(), make_default=True)
 
             new_recording.send_blueprint(blueprint, make_active=True)
             rerun.spawn()
 
             recording = new_recording
             video_id = sample_video_id
-        
+
         # Check for the world. Note that this may not show if --every-nth-frame is used.
         if "world" in sample:
             world_instances = sample["world"]["instances"]
@@ -129,7 +129,7 @@ def load_data_and_visualize(dataset):
         rerun.set_time_seconds("pts", sample["meta"]["timestamp"], recording=recording)
 
         # -> channels last.
-        image = np.moveaxis(sample["wide"]["image"][-1].numpy(), 0, -1)        
+        image = np.moveaxis(sample["wide"]["image"][-1].numpy(), 0, -1)
         camera = rerun.Pinhole(
             image_from_camera=sample["sensor_info"].wide.image.K[-1].numpy(), resolution=sample["sensor_info"].wide.image.size)
 
@@ -143,7 +143,7 @@ def load_data_and_visualize(dataset):
         pose_transform = rerun.Transform3D(
             translation=RT[:3, 3],
             rotation=rerun.Quaternion(xyzw=Rotation.from_matrix(RT[:3, :3]).as_quat()))
-        
+
         rerun.log("/world/image", pose_transform)
         rerun.log("/world/image", camera)
         rerun.log("/world/image/image", rerun.Image(image, opacity=0.5))
@@ -231,17 +231,17 @@ def load_data_and_execute_model(model, dataset, augmentor, preprocessor, score_t
             video_id = sample_video_id
 
             # Keep things in image space, so adjust accordingly.
-            rerun.log("/world", rerun.ViewCoordinates.RIGHT_HAND_Y_DOWN, static=True) 
+            rerun.log("/world", rerun.ViewCoordinates.RIGHT_HAND_Y_DOWN, static=True)
 
         rerun.set_time_seconds("pts", sample["meta"]["timestamp"], recording=recording)
 
         # -> channels last.
-        image = np.moveaxis(sample["wide"]["image"][-1].numpy(), 0, -1)        
+        image = np.moveaxis(sample["wide"]["image"][-1].numpy(), 0, -1)
         color_camera = rerun.Pinhole(
             image_from_camera=sample["sensor_info"].wide.image.K[-1].numpy(), resolution=sample["sensor_info"].wide.image.size)
 
         if is_depth_model:
-            # Show the depth being sent to the model.            
+            # Show the depth being sent to the model.
             depth_camera = rerun.Pinhole(
                 image_from_camera=sample["sensor_info"].wide.depth.K[-1].numpy(), resolution=sample["sensor_info"].wide.depth.size)
 
@@ -253,8 +253,8 @@ def load_data_and_execute_model(model, dataset, augmentor, preprocessor, score_t
 
             # Feel free to change max_depth, but know CA is only trained up to 5m.
             xyz, valid = unproject(depth_gt, sample["sensor_info"].gt.depth.K[-1], torch.eye(4), max_depth=10.0)
-            xyzrgb = torch.cat((xyz, matched_image / 255.0), dim=-1)[valid]            
-                    
+            xyzrgb = torch.cat((xyz, matched_image / 255.0), dim=-1)[valid]
+
         packaged = augmentor.package(sample)
         packaged = move_input_to_current_device(packaged, device)
         packaged = preprocessor.preprocess([packaged])
@@ -263,7 +263,7 @@ def load_data_and_execute_model(model, dataset, augmentor, preprocessor, score_t
             pred_instances = model(packaged)[0]
 
         pred_instances = pred_instances[pred_instances.scores >= score_thresh]
-        
+
         # Hold off on logging anything until now, since the delay might confuse the user in the visualizer.
         rerun.log("/device/wide/image", rerun.Image(image).compress())
         rerun.log("/device/wide/image", color_camera)
@@ -271,9 +271,9 @@ def load_data_and_execute_model(model, dataset, augmentor, preprocessor, score_t
         if is_depth_model:
             rerun.log("/device/wide/depth", rerun.DepthImage(sample["wide"]["depth"][-1].numpy()))
             rerun.log("/device/wide/depth", depth_camera)
-        
+
         if xyzrgb is not None:
-            rerun.log("/world/xyz", rerun.Points3D(positions=xyzrgb[..., :3], colors=xyzrgb[..., 3:], radii=None))        
+            rerun.log("/world/xyz", rerun.Points3D(positions=xyzrgb[..., :3], colors=xyzrgb[..., 3:], radii=None))
 
         log_instances(pred_instances, prefix="/device/wide", boxes_3d_name="pred_boxes_3d", ids_name=None, log_instances_name="pred_instances")
 
@@ -295,7 +295,7 @@ if __name__ == "__main__":
 
     dataset_path = args.dataset_path
     use_cache = False
-    
+
     if dataset_path == "stream":
         dataset = CaptureDataset()
     else:
@@ -323,7 +323,7 @@ if __name__ == "__main__":
 
         if len(dataset_files) == 0:
             raise ValueError("No data was found")
-            
+
         dataset = CubifyAnythingDataset(
             [Path(df).as_uri() if not df.startswith("https://") else df for df in dataset_files],
             yield_world_instances=args.viz_only,
@@ -333,7 +333,7 @@ if __name__ == "__main__":
     if args.viz_only:
         if args.every_nth_frame is not None:
             dataset = itertools.islice(dataset, 0, None, args.every_nth_frame)
-        
+
         load_data_and_visualize(dataset)
         sys.exit(0)
 
@@ -344,8 +344,8 @@ if __name__ == "__main__":
 
     # Basic detection of the actual ViT backbone being used (for our setup, dimension is 1:1 with which ViT).
     backbone_embedding_dimension = checkpoint["backbone.0.patch_embed.proj.weight"].shape[0]
-        
-    # We need to detect RGB or RGB only models so we can disable sending depth.                
+
+    # We need to detect RGB or RGB only models so we can disable sending depth.
     is_depth_model = any(k.startswith("backbone.0.patch_embed_depth.") for k in checkpoint.keys())
 
     model = make_cubify_transformer(dimension=backbone_embedding_dimension, depth_model=is_depth_model).eval()
@@ -358,7 +358,7 @@ if __name__ == "__main__":
 
     augmentor = Augmentor(("wide/image", "wide/depth") if is_depth_model else ("wide/image",))
     preprocessor = Preprocessor()
-        
+
     if args.device is not None:
         model = model.to(args.device)
 

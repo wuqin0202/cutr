@@ -1,0 +1,7 @@
+build/
+ckpts
+*.egg-info
+data/45662921/
+data/*.tar
+data/val
+*.log
